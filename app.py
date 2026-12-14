@@ -550,7 +550,6 @@ def create_full_contract_docx(c_data):
     add_p("• Điện thoại: 0706 279 379               • Email: anlocphat68.ltd@gmail.com")
     add_p("• Tài khoản ngân hàng số: 868080 tại Ngân hàng TMCP Kỹ thương Việt Nam (Techcombank) - THP- TCB TAM HIEP")
     add_p("• Đại diện bởi: Ông LÊ VĂN VẠN            • Chức vụ: Giám đốc")
-    add_p("")
     add_p(f"BÊN MUA (BÊN B): {cust.get('name', '').upper()}", bold=True)
     add_p(f"• Địa chỉ trụ sở: {cust.get('address', '')}")
     add_p(f"• Mã số thuế: {cust.get('mst', '')}")
@@ -559,7 +558,7 @@ def create_full_contract_docx(c_data):
     add_p(f"• Đại diện bởi: {cust.get('rep_name', '')}            • Chức vụ: {cust.get('rep_role', 'Giám đốc')}")
     if cust.get('auth_doc'):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
-    
+    add_p("")
     add_p("Sau khi bàn bạc và thống nhất trên tinh thần bình đẳng và cùng có lợi, hai Bên thỏa thuận ký kết Hợp đồng mua bán hàng hóa với các điều khoản và điều kiện cụ thể sau đây:", italic=True )
     add_p("ĐIỀU 1. ĐỐI TƯỢNG HÀNG HÓA VÀ GIÁ CẢ", bold=True)
     add_p("1.1. Bên Bán đồng ý bán và Bên Mua đồng ý mua danh mục hàng hóa với quy cách, số lượng và đơn giá chi tiết như sau:")
@@ -648,7 +647,6 @@ def create_full_contract_docx(c_data):
     add_p("• Điện thoại: 0706 279 379               • Email: anlocphat68.ltd@gmail.com")
     add_p("• Tài khoản ngân hàng số: 868080 tại Ngân hàng TMCP Kỹ thương Việt Nam (Techcombank) - THP- TCB TAM HIEP")
     add_p("• Đại diện bởi: Ông LÊ VĂN VẠN            • Chức vụ: Giám đốc")
-    add_p("")
     add_p(f"BÊN MUA (BÊN B): {cust.get('name', '').upper()}", bold=True)
     add_p(f"• Địa chỉ trụ sở: {cust.get('address', '')}")
     add_p(f"• Mã số thuế: {cust.get('mst', '')}")
@@ -657,8 +655,8 @@ def create_full_contract_docx(c_data):
     add_p(f"• Đại diện bởi: {cust.get('rep_name', '')}            • Chức vụ: {cust.get('rep_role', 'Giám đốc')}")
     if cust.get('auth_doc'):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
-
-    add_p("Hai Bên cùng tiến hành bàn giao và tiếp nhận hàng hóa theo các nội dung chi tiết dưới đây:")
+    add_p("")
+    add_p("Hai Bên cùng tiến hành bàn giao và tiếp nhận hàng hóa theo các nội dung chi tiết dưới đây:", italic=True)
     t_gn = doc.add_table(rows=1, cols=5)
     t_gn.alignment = WD_TABLE_ALIGNMENT.CENTER
     for idx, h in enumerate(["STT", "Tên hàng hóa / Quy cách", "ĐVT", "SL theo HĐ", "SL thực giao"]):
@@ -698,7 +696,6 @@ def create_full_contract_docx(c_data):
     add_p("• Điện thoại: 0706 279 379               • Email: anlocphat68.ltd@gmail.com")
     add_p("• Tài khoản ngân hàng số: 868080 tại Ngân hàng TMCP Kỹ thương Việt Nam (Techcombank) - THP- TCB TAM HIEP")
     add_p("• Đại diện bởi: Ông LÊ VĂN VẠN            • Chức vụ: Giám đốc")
-    add_p("")
     add_p(f"BÊN MUA (BÊN B): {cust.get('name', '').upper()}", bold=True)
     add_p(f"• Địa chỉ trụ sở: {cust.get('address', '')}")
     add_p(f"• Mã số thuế: {cust.get('mst', '')}")
@@ -707,7 +704,7 @@ def create_full_contract_docx(c_data):
     add_p(f"• Đại diện bởi: {cust.get('rep_name', '')}            • Chức vụ: {cust.get('rep_role', 'Giám đốc')}")
     if cust.get('auth_doc'):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
-        
+    add_p("")    
     add_p("Hai Bên cùng tiến hành nghiệm thu và thống nhất hàng hóa theo các nội dung chi tiết dưới đây:", italic=True)
     t_gn = doc.add_table(rows=1, cols=5)
     t_gn.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -728,7 +725,7 @@ def create_full_contract_docx(c_data):
         r[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
         r[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         for c in r: set_run_font(c.paragraphs[0].runs[0], size=10)
-
+    add_p("")
     add_p("KẾT LUẬN CỦA HỘI ĐỒNG NGHIỆM THU:", bold=True)
     add_p("1. Về số lượng & quy cách: Hàng hóa được cung cấp đủ số lượng, đúng chủng loại thỏa thuận.")
     add_p("2. Về chất lượng & vận hành: Đạt đầy đủ các thông số kỹ thuật tiêu chuẩn, không có lỗi hư hỏng.")
@@ -743,7 +740,7 @@ def create_full_contract_docx(c_data):
     # 4. GIẤY ĐỀ NGHỊ THANH TOÁN
     doc.add_page_break()
     add_quoc_hieu(so_dntt, "GIẤY ĐỀ NGHỊ THANH TOÁN")
-    add_p(f"Kính gửi: BAN GIÁM ĐỐC - {cust.get('name', '').upper()}", bold=True)
+    add_p(f"Kính gửi:{cust.get('name', '').upper()}", bold=True)
     add_p(f"Địa chỉ: {cust.get('address', '')}")
     add_p(f"- Căn cứ Hợp đồng mua bán hàng hóa số: {so_hd} giữa hai bên;")
     add_p(f"- Căn cứ Biên bản giao nhận hàng hóa số: {so_bbgn} và Biên bản nghiệm thu số: {so_bbnt};")
@@ -782,7 +779,6 @@ def create_full_contract_docx(c_data):
     add_p("• Điện thoại: 0706 279 379               • Email: anlocphat68.ltd@gmail.com")
     add_p("• Tài khoản ngân hàng số: 868080 tại Ngân hàng TMCP Kỹ thương Việt Nam (Techcombank) - THP- TCB TAM HIEP")
     add_p("• Đại diện bởi: Ông LÊ VĂN VẠN            • Chức vụ: Giám đốc")
-    add_p("")
     add_p(f"BÊN MUA (BÊN B): {cust.get('name', '').upper()}", bold=True)
     add_p(f"• Địa chỉ trụ sở: {cust.get('address', '')}")
     add_p(f"• Mã số thuế: {cust.get('mst', '')}")
@@ -791,7 +787,7 @@ def create_full_contract_docx(c_data):
     add_p(f"• Đại diện bởi: {cust.get('rep_name', '')}            • Chức vụ: {cust.get('rep_role', 'Giám đốc')}")
     if cust.get('auth_doc'):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
-
+    add_p("")
     add_p("Hai Bên cùng thống nhất nghiệm thu thanh lý Hợp đồng:", italic=True )
     add_p("ĐIỀU 1. ĐÁNH GIÁ NGHĨA VỤ GIAO NHẬN HÀNG HÓA", bold=True)
     add_p("Bên Bán đã hoàn thành việc giao toàn bộ hàng hóa đúng số lượng, chất lượng theo thỏa thuận.")
