@@ -709,7 +709,7 @@ def create_full_contract_docx(c_data):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
         
     add_p("Hai Bên cùng tiến hành nghiệm thu và thống nhất hàng hóa theo các nội dung chi tiết dưới đây:", italic=True)
-        t_gn = doc.add_table(rows=1, cols=5)
+    t_gn = doc.add_table(rows=1, cols=5)
     t_gn.alignment = WD_TABLE_ALIGNMENT.CENTER
     for idx, h in enumerate(["STT", "Tên hàng hóa / Quy cách", "ĐVT", "Số lượng", "Đánh giá"]):
         t_gn.rows[0].cells[idx].text = h
