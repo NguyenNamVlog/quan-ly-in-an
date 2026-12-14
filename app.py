@@ -33,7 +33,7 @@ def get_sheet_url():
     if "sheet_url" not in st.secrets:
         st.error("❌ Lỗi: Chưa cấu hình 'sheet_url' trong st.secrets!")
         st.stop()
-    return st.secrets["sheet_url"]
+    return st.secrets["https://docs.google.com/spreadsheets/d/1Oq3fo2vK-LGHMZq3djZ3mmX5TZMGVZeJVu-MObC5_cU/edit"]
 
 # --- BẢO MẬT MẬT KHẨU (PBKDF2-HMAC-SHA256 + SALT) ---
 def hash_password(password: str) -> str:
