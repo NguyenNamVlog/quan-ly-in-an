@@ -8,6 +8,8 @@ import unicodedata
 import traceback
 import io
 import re
+import hashlib
+import hmac
 from datetime import datetime
 from fpdf import FPDF
 from num2words import num2words
@@ -24,9 +26,34 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
 # --- CẤU HÌNH ---
-SHEET_URL = "https://docs.google.com/spreadsheets/d/1Oq3fo2vK-LGHMZq3djZ3mmX5TZMGVZeJVu-MObC5_cU/edit"
 FONT_FILENAME = 'arial.ttf' 
 HEADER_IMAGE = 'tieu_de.png'
+
+def get_sheet_url():
+    if "sheet_url" not in st.secrets:
+        st.error("❌ Lỗi: Chưa cấu hình 'sheet_url' trong st.secrets!")
+        st.stop()
+    return st.secrets["sheet_url"]
+
+# --- BẢO MẬT MẬT KHẨU (PBKDF2-HMAC-SHA256 + SALT) ---
+def hash_password(password: str) -> str:
+    """Băm mật khẩu kèm salt ngẫu nhiên trước khi lưu vào Google Sheets."""
+    salt = os.urandom(16).hex()
+    pwd_hash = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), bytes.fromhex(salt), 100_000).hex()
+    return f"{salt}${pwd_hash}"
+
+def verify_password(plain_password: str, stored_password: str) -> bool:
+    """Kiểm tra mật khẩu (hỗ trợ tự động tương thích ngược nếu mật khẩu cũ chưa băm)."""
+    stored_password = str(stored_password).strip()
+    if "$" not in stored_password:
+        # Tương thích ngược với mật khẩu cũ chưa mã hóa
+        return hmac.compare_digest(plain_password, stored_password)
+    try:
+        salt, pwd_hash = stored_password.split("$", 1)
+        check_hash = hashlib.pbkdf2_hmac('sha256', plain_password.encode('utf-8'), bytes.fromhex(salt), 100_000).hex()
+        return hmac.compare_digest(check_hash, pwd_hash)
+    except Exception:
+        return False
 
 # --- HÀM HỖ TRỢ CHUNG ---
 def remove_accents(input_str):
@@ -75,71 +102,80 @@ def get_gspread_client():
         st.error(f"⚠️ Lỗi kết nối Google: {e}")
         return None
 
-# --- QUẢN LÝ KHÁCH HÀNG ---
-def fetch_customers():
+def get_spreadsheet():
     client = get_gspread_client()
-    if not client: return []
+    if not client: return None
+    return client.open_by_url(get_sheet_url())
+
+# --- QUẢN LÝ KHÁCH HÀNG ---
+@st.cache_data(ttl=60)
+def fetch_customers():
     try:
-        sh = client.open_by_url(SHEET_URL)
-        try: ws = sh.worksheet("Customers")
-        except: return [] 
+        sh = get_spreadsheet()
+        if not sh: return []
+        ws = sh.worksheet("Customers")
         return ws.get_all_records()
     except: return []
 
 def save_customer_db(name, phone, address):
-    client = get_gspread_client()
-    if not client or not phone: return
+    if not phone: return
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return
         try: ws = sh.worksheet("Customers")
         except: 
             ws = sh.add_worksheet("Customers", 1000, 5)
             ws.append_row(["phone", "name", "address", "last_order"])
         
-        try: phones = ws.col_values(1) 
-        except: phones = []
-
-        if phone not in phones:
+        phones = ws.col_values(1)
+        if str(phone) not in phones:
             ws.append_row([str(phone), name, address, datetime.now().strftime("%Y-%m-%d")])
             st.cache_data.clear() 
     except: pass
 
 # --- QUẢN LÝ NGƯỜI DÙNG ---
 def init_users():
-    client = get_gspread_client()
-    if not client: return
     try:
-        sh = client.open_by_url(SHEET_URL)
-        try: ws = sh.worksheet("Users")
+        sh = get_spreadsheet()
+        if not sh: return
+        try: 
+            sh.worksheet("Users")
         except:
             ws = sh.add_worksheet("Users", 100, 3)
-            ws.append_row(["username", "password", "role"])
-            default_users = [
-                ["Nam", "Emyeu0901", "admin"],
-                ["Duong", "Duong", "staff"],
-                ["Van", "Van", "staff"]
+            # Lấy tài khoản admin từ secrets để tránh lộ mật khẩu trong code
+            admin_user = st.secrets.get("default_admin", {}).get("username", "admin")
+            admin_pass = st.secrets.get("default_admin", {}).get("password", "Admin@123")
+            
+            rows = [
+                ["username", "password", "role"],
+                [admin_user, hash_password(admin_pass), "admin"],
+                ["Duong", hash_password("Duong@123"), "staff"],
+                ["Van", hash_password("Van@123"), "staff"]
             ]
-            for u in default_users: ws.append_row(u)
+            # Ghi một lần toàn bộ bảng (Batch update)
+            ws.update(range_name=f"A1:C{len(rows)}", values=rows)
+            st.cache_data.clear()
     except: pass
 
+@st.cache_data(ttl=60)
 def get_users_db():
-    client = get_gspread_client()
-    if not client: return []
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return []
         ws = sh.worksheet("Users")
         return ws.get_all_records()
     except: return []
 
 def change_password(username, new_pass):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("Users")
         cell = ws.find(username)
         if cell:
-            ws.update_cell(cell.row, 2, new_pass)
+            hashed = hash_password(new_pass)
+            ws.update(range_name=f"B{cell.row}", values=[[hashed]])
+            st.cache_data.clear()
             return True
         return False
     except: return False
@@ -147,16 +183,21 @@ def change_password(username, new_pass):
 def check_login(username, password):
     users = get_users_db()
     for u in users:
-        if str(u['username']).strip() == username and str(u['password']).strip() == password:
-            return u
+        if str(u['username']).strip() == username:
+            stored_pwd = str(u['password']).strip()
+            if verify_password(password, stored_pwd):
+                # Tự động nâng cấp (hash) mật khẩu cũ dạng plain-text lên dạng mã hóa khi user đăng nhập
+                if "$" not in stored_pwd:
+                    change_password(username, password)
+                return u
     return None
 
 # --- DATABASE ĐƠN HÀNG (ORDERS) ---
+@st.cache_data(ttl=60)
 def fetch_all_orders():
-    client = get_gspread_client()
-    if not client: return []
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return []
         ws = sh.worksheet("Orders")
         raw_data = ws.get_all_records()
         processed_data = []
@@ -174,77 +215,77 @@ def fetch_all_orders():
     except: return []
 
 def update_order_status(order_id, new_status, new_payment_status=None, paid_amount=0):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("Orders")
         cell = ws.find(order_id)
         if not cell: return False
         
-        row_idx = cell.row
+        r = cell.row
+        # Đọc cả dòng 1 lần duy nhất thay vì gọi API từng ô
+        row_values = ws.row_values(r)
+        while len(row_values) < 7:
+            row_values.append("")
+            
         if new_status: 
-            ws.update_cell(row_idx, 3, new_status)
+            row_values[2] = new_status # Cột C (index 2)
         if new_payment_status: 
-            ws.update_cell(row_idx, 4, new_payment_status)
+            row_values[3] = new_payment_status # Cột D (index 3)
         
         if paid_amount > 0:
-            current_fin_str = ws.cell(row_idx, 7).value
-            try: fin = json.loads(current_fin_str)
+            try: fin = json.loads(row_values[6])
             except: fin = {}
             fin['paid'] = float(fin.get('paid', 0)) + float(paid_amount)
-            fin['debt'] = float(fin.get('total', 0)) - fin['paid']
-            if fin['debt'] < 0: fin['debt'] = 0
-            ws.update_cell(row_idx, 7, json.dumps(fin, ensure_ascii=False))
+            fin['debt'] = max(0.0, float(fin.get('total', 0)) - fin['paid'])
+            row_values[6] = json.dumps(fin, ensure_ascii=False) # Cột G (index 6)
             
+        # Batch update vùng C:G trong 1 request duy nhất
+        ws.update(range_name=f"C{r}:G{r}", values=[row_values[2:7]])
         st.cache_data.clear()
         return True
     except: return False
 
 def update_commission_status(order_id, status_text):
-    client = get_gspread_client()
-    if not client: return False
-    try:
-        sh = client.open_by_url(SHEET_URL)
-        ws = sh.worksheet("Orders")
-        cell = ws.find(order_id)
-        if not cell: return False
-        
-        row_idx = cell.row
-        old_fin_str = ws.cell(row_idx, 7).value
-        try: fin = json.loads(old_fin_str)
-        except: fin = {}
-        fin['commission_status'] = status_text
-        ws.update_cell(row_idx, 7, json.dumps(fin, ensure_ascii=False))
-        st.cache_data.clear()
-        return True
-    except: return False
+    return update_multiple_commissions([order_id], status_text)
 
 def update_multiple_commissions(order_ids, status_text):
-    client = get_gspread_client()
-    if not client or not order_ids: return False
+    if not order_ids: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("Orders")
-        id_list = ws.col_values(1)
-        for oid in order_ids:
-            if oid in id_list:
-                row_idx = id_list.index(oid) + 1
-                old_fin_str = ws.cell(row_idx, 7).value
-                try: fin = json.loads(old_fin_str)
+        
+        # Tải toàn bộ dữ liệu sheet về RAM 1 lần duy nhất (thay vì gọi API trong vòng lặp)
+        all_values = ws.get_all_values()
+        if len(all_values) <= 1: return False
+        
+        target_set = set(str(oid).strip() for oid in order_ids)
+        batch_updates = []
+        
+        for idx, row in enumerate(all_values[1:], start=2): # Bỏ qua dòng tiêu đề
+            if row and str(row[0]).strip() in target_set:
+                fin_str = row[6] if len(row) > 6 else "{}"
+                try: fin = json.loads(fin_str)
                 except: fin = {}
                 fin['commission_status'] = status_text
-                ws.update_cell(row_idx, 7, json.dumps(fin, ensure_ascii=False))
-        st.cache_data.clear()
+                batch_updates.append({
+                    'range': f"G{idx}",
+                    'values': [[json.dumps(fin, ensure_ascii=False)]]
+                })
+                
+        # Đẩy tất cả các ô cần sửa lên Google Sheets trong 1 request duy nhất
+        if batch_updates:
+            ws.batch_update(batch_updates)
+            st.cache_data.clear()
         return True
     except:
         return False
 
 def delete_order(order_id):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("Orders")
         cell = ws.find(order_id)
         if cell:
@@ -255,27 +296,29 @@ def delete_order(order_id):
     except: return False
 
 def edit_order_info(order_id, new_cust, new_total, new_items, new_profit, new_comm):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("Orders")
         cell = ws.find(order_id)
         if not cell: return False
         r = cell.row
         
-        ws.update_cell(r, 5, json.dumps(new_cust, ensure_ascii=False))
-        ws.update_cell(r, 6, json.dumps(new_items, ensure_ascii=False))
-        
         old_fin_str = ws.cell(r, 7).value
         try: fin = json.loads(old_fin_str)
         except: fin = {}
         fin['total'] = new_total
-        fin['debt'] = new_total - float(fin.get('paid', 0))
-        if fin['debt'] < 0: fin['debt'] = 0
+        fin['debt'] = max(0.0, new_total - float(fin.get('paid', 0)))
         fin['total_profit'] = new_profit
         fin['total_comm'] = new_comm
-        ws.update_cell(r, 7, json.dumps(fin, ensure_ascii=False))
+        
+        # Batch update liền kề 3 cột E, F, G trong 1 request
+        update_values = [[
+            json.dumps(new_cust, ensure_ascii=False),
+            json.dumps(new_items, ensure_ascii=False),
+            json.dumps(fin, ensure_ascii=False)
+        ]]
+        ws.update(range_name=f"E{r}:G{r}", values=update_values)
         
         save_customer_db(new_cust.get('name'), new_cust.get('phone'), new_cust.get('address'))
         st.cache_data.clear()
@@ -283,10 +326,9 @@ def edit_order_info(order_id, new_cust, new_total, new_items, new_profit, new_co
     except: return False
 
 def add_new_order(order_data):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         try: ws = sh.worksheet("Orders")
         except: 
             ws = sh.add_worksheet("Orders", 1000, 20)
@@ -304,24 +346,22 @@ def add_new_order(order_data):
     except: return False
 
 def save_cash_log(date, type_, amount, method, note):
-    client = get_gspread_client()
-    if not client: return
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return
         try: ws = sh.worksheet("Cashbook")
         except: 
             ws = sh.add_worksheet("Cashbook", 1000, 10)
             ws.append_row(["Date", "Content", "Amount", "TM/CK", "Note"])
-        if not ws.get_all_values(): ws.append_row(["Date", "Content", "Amount", "TM/CK", "Note"])
         ws.append_row([str(date), type_, amount, method, note])
         st.cache_data.clear()
     except: pass
 
+@st.cache_data(ttl=60)
 def fetch_cashbook():
-    client = get_gspread_client()
-    if not client: return []
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return []
         ws = sh.worksheet("Cashbook")
         return ws.get_all_records()
     except: return []
@@ -334,31 +374,25 @@ def gen_id():
         oid = str(o.get('order_id', '')).strip()
         if "/DH." + year in oid:
             try:
-                num_part = oid.split("/")[0]
-                num = int(num_part)
-                if num > max_num:
-                    max_num = num
-            except:
-                continue
-    next_num = max_num + 1
-    return f"{next_num:03d}/DH.{year}"
+                num = int(oid.split("/")[0])
+                if num > max_num: max_num = num
+            except: continue
+    return f"{max_num + 1:03d}/DH.{year}"
 
 # --- DATABASE KHÁCH THÊM ---
+@st.cache_data(ttl=60)
 def fetch_extra_customers():
-    client = get_gspread_client()
-    if not client: return []
     try:
-        sh = client.open_by_url(SHEET_URL)
-        try: ws = sh.worksheet("ExtraCustomers")
-        except: return []
+        sh = get_spreadsheet()
+        if not sh: return []
+        ws = sh.worksheet("ExtraCustomers")
         return ws.get_all_records()
     except: return []
 
 def save_extra_customer(id_, name, pre_tax, actual, not_done, vat_rate, pit_tax, refund, status):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         try: ws = sh.worksheet("ExtraCustomers")
         except:
             ws = sh.add_worksheet("ExtraCustomers", 1000, 10)
@@ -369,64 +403,51 @@ def save_extra_customer(id_, name, pre_tax, actual, not_done, vat_rate, pit_tax,
     except: return False
 
 def update_extra_customer_status(id_, status):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("ExtraCustomers")
         cell = ws.find(str(id_))
         if cell:
-            ws.update_cell(cell.row, 9, status)
+            ws.update(range_name=f"I{cell.row}", values=[[status]])
             st.cache_data.clear()
             return True
         return False
     except: return False
 
 def update_extra_customers_batch(df_records):
-    client = get_gspread_client()
-    if not client: return False
+    """Tối ưu ghi hàng loạt bằng ws.update() thay vì xóa và append từng dòng."""
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         ws = sh.worksheet("ExtraCustomers")
-        ws.clear()
-        ws.append_row(["id", "customer", "pre_tax", "actual", "not_done", "vat_rate", "pit_tax", "refund", "status"])
+        
+        header = ["id", "customer", "pre_tax", "actual", "not_done", "vat_rate", "pit_tax", "refund", "status"]
+        rows = [header]
         for r in df_records:
-            ws.append_row([str(r['id']), r['customer'], float(r['pre_tax']), float(r['actual']), float(r['not_done']), float(r['vat_rate']), float(r['pit_tax']), float(r['refund']), r['status']])
+            rows.append([
+                str(r['id']), r['customer'], float(r['pre_tax']), float(r['actual']), 
+                float(r['not_done']), float(r['vat_rate']), float(r['pit_tax']), float(r['refund']), r['status']
+            ])
+            
+        ws.clear()
+        # Ghi toàn bộ ma trận dữ liệu chỉ trong 1 lệnh duy nhất
+        ws.update(range_name=f"A1:I{len(rows)}", values=rows)
         st.cache_data.clear()
         return True
     except: return False
 
-# --- QUẢN LÝ HỢP ĐỒNG (CONTRACTS DATABASE & AUTO-NUMBERING) ---
+# --- QUẢN LÝ HỢP ĐỒNG ---
 def get_next_contract_seq():
-    """
-    Tự động tăng số từ 10, reset lại từ 10 khi qua năm mới.
-    Format theo yêu cầu:
-    1. Số HĐ: [seq]/HĐMB-ALP.[YY] (Ví dụ: 10/HĐMB-ALP.26)
-    2. Số BBGN: [seq]/BBGN.ALP.[YY]
-    3. Số BBNT: [seq]/BBNT.ALP.[YY]
-    4. Số ĐNTT: [seq]/ĐNTT.ALP.[YY]
-    5. Số BBTL: [seq]/BBTL.ALP.[YY]
-    """
-    client = get_gspread_client()
+    contracts = fetch_all_contracts() # Tận dụng dữ liệu đã cache
     curr_year = datetime.now().strftime("%y")
-    max_num = 9  # Bắt đầu bằng 10 (9 + 1)
-    
-    if client:
-        try:
-            sh = client.open_by_url(SHEET_URL)
-            try:
-                ws = sh.worksheet("Contracts")
-                col_hd = ws.col_values(1)
-                for code in col_hd:
-                    code_str = str(code).strip()
-                    if f"-ALP.{curr_year}" in code_str:
-                        m = re.match(r"^(\d+)/HĐMB-ALP", code_str)
-                        if m:
-                            val = int(m.group(1))
-                            if val > max_num:
-                                max_num = val
-            except: pass
-        except: pass
+    max_num = 9
+    for c in contracts:
+        code_str = str(c.get('so_hd', '')).strip()
+        if f"-ALP.{curr_year}" in code_str:
+            m = re.match(r"^(\d+)/HĐMB-ALP", code_str)
+            if m and int(m.group(1)) > max_num:
+                max_num = int(m.group(1))
 
     next_seq = max_num + 1
     return {
@@ -440,10 +461,9 @@ def get_next_contract_seq():
     }
 
 def save_contract_to_sheet(contract_data):
-    client = get_gspread_client()
-    if not client: return False
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return False
         try:
             ws = sh.worksheet("Contracts")
         except:
@@ -471,11 +491,11 @@ def save_contract_to_sheet(contract_data):
         st.error(f"Lỗi lưu hợp đồng: {e}")
         return False
 
+@st.cache_data(ttl=60)
 def fetch_all_contracts():
-    client = get_gspread_client()
-    if not client: return []
     try:
-        sh = client.open_by_url(SHEET_URL)
+        sh = get_spreadsheet()
+        if not sh: return []
         ws = sh.worksheet("Contracts")
         raw = ws.get_all_records()
         for r in raw:
