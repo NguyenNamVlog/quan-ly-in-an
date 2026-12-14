@@ -622,10 +622,10 @@ def create_full_contract_docx(c_data):
     add_p("4.1. Hình thức thanh toán: Chuyển khoản vào tài khoản ngân hàng của Bên Bán.")
     add_p(f"4.2. Tiến độ thanh toán: Bên Mua thanh toán cho Bên Bán làm 02 đợt:")
     add_p(f"• Đợt 1 (Tạm ứng): Bên Mua thanh toán {ext.get('adv_pct', 50)}% tổng giá trị Hợp đồng, tương đương: {format_currency(dot1_amt)} VNĐ trong vòng 03 ngày làm việc kể từ ngày ký Hợp đồng.")
-    add_p(f"• Đợt 2 (Dứt điểm): Bên Mua thanh toán toàn bộ {100 - int(ext.get('adv_pct', 50))}% giá trị còn lại, tương đương: {format_currency(dot2_amt)} VNĐ trước khi nhận hàng hoặc trong 05 ngày làm việc kể từ ngày nghiệm thu.")
+    add_p(f"• Đợt 2 (Dứt điểm): Bên Mua thanh toán toàn bộ {100 - int(ext.get('adv_pct', 50))}% giá trị còn lại, tương đương: {format_currency(dot2_amt)} VNĐ trước khi nhận hàng hoặc trong 05 ngày làm việc kể từ ngày nghiệm thu và nhận đầy đủ bộ chứng từ thanh toán: Hóa đơn GTGT, Biên bản giao nhận hàng hóa, Biên bản nghiệm thu.")
 
     add_p("ĐIỀU 5. ĐIỀU KHOẢN CHUNG VÀ HIỆU LỰC HỢP ĐỒNG", bold=True)
-    add_p("Hợp đồng này có hiệu lực kể từ ngày ký, gồm có 04 trang, lập thành 04 bản có giá trị pháp lý như nhau, mỗi Bên giữ 02 bản để thực hiện.")
+    add_p("Hợp đồng này có hiệu lực kể từ ngày ký,và được lập thành 04 bản có giá trị pháp lý như nhau, mỗi Bên giữ 02 bản để thực hiện.")
     add_p("")
 
     sig_tab = doc.add_table(rows=1, cols=2)
@@ -711,7 +711,28 @@ def create_full_contract_docx(c_data):
     add_p(f"• Đại diện bởi: {cust.get('rep_name', '')}            • Chức vụ: {cust.get('rep_role', 'Giám đốc')}")
     if cust.get('auth_doc'):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
+    add_p("Hai Bên cùng tiến hành nghiệm thu và thống nhất hàng hóa theo các nội dung chi tiết dưới đây:", italic=True)
     
+    t_gn = doc.add_table(rows=1, cols=5)
+    t_gn.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for idx, h in enumerate(["STT", "Tên hàng hóa / Quy cách", "ĐVT", "Số lượng", "Đánh giá"]):
+        t_gn.rows[0].cells[idx].text = h
+        p = t_gn.rows[0].cells[idx].paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        set_run_font(p.runs[0], size=10, bold=True)
+    for idx, it in enumerate(items):
+        r = t_gn.add_row().cells
+        r[0].text = str(idx + 1)
+        r[1].text = str(it.get('name', ''))
+        r[2].text = str(it.get('unit', ''))
+        r[3].text = format_currency(it.get('qty', 0))
+        r[4].text = str("Đúng số lượng, đạt tiêu chuẩn")
+        r[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r[3].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        r[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for c in r: set_run_font(c.paragraphs[0].runs[0], size=10)
+
     add_p("KẾT LUẬN CỦA HỘI ĐỒNG NGHIỆM THU:", bold=True)
     add_p("1. Về số lượng & quy cách: Hàng hóa được cung cấp đủ số lượng, đúng chủng loại thỏa thuận.")
     add_p("2. Về chất lượng & vận hành: Đạt đầy đủ các thông số kỹ thuật tiêu chuẩn, không có lỗi hư hỏng.")
@@ -776,7 +797,7 @@ def create_full_contract_docx(c_data):
     if cust.get('auth_doc'):
         add_p(f"• Văn bản ủy quyền: {cust.get('auth_doc')}")
 
-    add_p("Hai Bên cùng thống nhất nghiệm thu thanh lý Hợp đồng:")
+    add_p("Hai Bên cùng thống nhất nghiệm thu thanh lý Hợp đồng:", italic=True )
     add_p("ĐIỀU 1. ĐÁNH GIÁ NGHĨA VỤ GIAO NHẬN HÀNG HÓA", bold=True)
     add_p("Bên Bán đã hoàn thành việc giao toàn bộ hàng hóa đúng số lượng, chất lượng theo thỏa thuận.")
     add_p("ĐIỀU 2. ĐỐI SOÁT VÀ QUYẾT TOÁN TÀI CHÍNH", bold=True)
